@@ -4,11 +4,11 @@ name: Restore
 # destroyed, its database restored from the replica as docs/restore.md says,
 # and the server found as it was: tests/restore/run.sh. Nothing is pushed.
 
+# One of the jobs of ci.yml, which calls it: a restore that fails stops a pull
+# request like a test that fails does.
+
 on:
-  push:
-    branches: [main, "dev/*"]
-  pull_request:
-    branches: [main, "dev/*"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:

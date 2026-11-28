@@ -256,6 +256,11 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
 
+  # The database lost and restored from its replica, as docs/restore.md says
+  # (restore.yml).
+  restore:
+    uses: ./.github/workflows/restore.yml
+
   # -- The one check the protection of main asks for ------------------------
 
   required:
@@ -264,7 +269,7 @@ jobs:
     # counts), so that adding a job here never means editing the ruleset.
     name: Required checks passed
     if: always()
-    needs: [ci, security, integration, docker, ui, binaries, image]
+    needs: [ci, security, integration, docker, ui, binaries, image, restore]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
