@@ -72,6 +72,22 @@ Keep a copy of `deploy/secrets/master_key` and `deploy/secrets/replica_sse_key` 
 machine: without the first the database cannot be read, without the second neither can the
 replica.
 
+## Update it
+
+A release of grove is an image. Name the new one in `deploy/grove.env`
+(`GROVE_IMAGE=ghcr.io/brig-id/grove:vX.Y.Z`) and start the compose file again:
+
+```sh
+docker compose -f deploy/compose.yaml --env-file deploy/grove.env up -d
+docker compose -f deploy/compose.yaml --env-file deploy/grove.env exec grove /grove --version
+```
+
+The container is replaced; the database, the secrets and the replica stay, and the server
+brings the database up to date when it starts. The
+[releases](https://github.com/brig-id/server-grove/releases) say what each version changes.
+Nothing updates a grove by itself: take the releases as they come, a security fix reaches
+grove through them.
+
 ## Restore it
 
 When the machine or the volume is lost: on a machine with this repository, `deploy/grove.env`
