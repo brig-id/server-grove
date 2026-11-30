@@ -29,6 +29,15 @@ async function start() {
   const browser = await chromium.launch({ args });
   const context = await browser.newContext();
   const page = await context.newPage();
+  // What the page met, said if a step fails: the console's errors and the
+  // server's answers that were not a success.
+  page.seen = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") page.seen.push(`console: ${m.text()}`);
+  });
+  page.on("response", (r) => {
+    if (r.status() >= 400) page.seen.push(`${r.status()} ${r.request().method()} ${r.url()}`);
+  });
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -47,8 +56,9 @@ async function start() {
 // The passkey ceremonies are rate-limited: a press refused for going too
 // fast is pressed again a little later, as a person would.
 async function pressUntil(page, what, press, check, attempts = 6) {
+  const missed = [];
   for (let i = 0; i < attempts; i++) {
-    await press().catch(() => {});
+    await press().catch((e) => missed.push(`press ${i + 1}: ${e.message.split("\n")[0]}`));
     try {
       await check();
       return;
@@ -56,7 +66,15 @@ async function pressUntil(page, what, press, check, attempts = 6) {
       await page.waitForTimeout(RETRY_MS);
     }
   }
-  throw new Error(`${what}: did not happen after ${attempts} attempts (at ${page.url()})`);
+  const text = await page
+    .locator("body")
+    .innerText()
+    .catch(() => "(no page)");
+  throw new Error(
+    `${what}: did not happen after ${attempts} attempts (at ${page.url()})\n` +
+      `-- what the page says:\n${text.trim().slice(0, 1500)}\n` +
+      `-- what it met:\n${[...missed, ...(page.seen ?? [])].slice(-30).join("\n") || "(nothing)"}`,
+  );
 }
 
 /** `GET path` from the page, with its session: the parsed JSON. */
