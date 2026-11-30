@@ -68,6 +68,14 @@ docker compose -f deploy/compose.yaml --env-file deploy/grove.env logs grove
 docker compose -f deploy/compose.yaml --env-file deploy/grove.env exec grove /grove admin link
 ```
 
+One choice is yours before people sign in: which multi-identity services may see several
+identities of a person together, `off`, `approved` (with `--approve <client_id>`) or `all`.
+Until you choose it is off, and the server says so in its log:
+
+```sh
+docker compose -f deploy/compose.yaml --env-file deploy/grove.env exec grove /grove multi-identity off
+```
+
 Keep a copy of `deploy/secrets/master_key` and `deploy/secrets/replica_sse_key` away from the
 machine: without the first the database cannot be read, without the second neither can the
 replica.
