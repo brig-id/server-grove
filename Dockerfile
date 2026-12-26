@@ -30,7 +30,7 @@
 # carries its interface, and the Rust stage refuses to compile without one.
 #
 # The interface builds from the public npm registry alone: no token, no key.
-FROM node:22-slim AS ui-builder
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS ui-builder
 WORKDIR /ui
 # Pin the pnpm version matching the app repo's packageManager field.
 ENV PNPM_HOME="/pnpm"
@@ -56,7 +56,7 @@ RUN if [ -f package.json ]; then \
 # bookworm, glibc 2.36): the binary links against the builder's glibc, so a
 # newer one (trixie, 2.41) gives "GLIBC_2.38 not found" at startup. Always the
 # `-bookworm` variant, never the bare `-slim` tag, which follows Debian.
-FROM rust:1.94-slim-bookworm@sha256:cf9dd0ec73e75f827fe59123fff9dc65af1a1c8363c3c31ee8d7f8ad0b6a5fb2 AS rust-builder
+FROM rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS rust-builder
 
 WORKDIR /build
 
