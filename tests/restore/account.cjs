@@ -21,6 +21,7 @@ const fs = require("node:fs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const RETRY_MS = 3500;
+const DROPPED = /ERR_(NETWORK|CONNECTION)_/;
 
 async function start() {
   const args = process.env.TEST_SPKI
@@ -34,6 +35,11 @@ async function start() {
   page.seen = [];
   page.on("console", (m) => {
     if (m.type() === "error") page.seen.push(`console: ${m.text()}`);
+  });
+  // Docker still settling its networks makes Chromium drop what it was loading
+  // (ERR_NETWORK_CHANGED): a page without its scripts, that no press wakes.
+  page.on("requestfailed", (r) => {
+    if (DROPPED.test(r.failure()?.errorText ?? "")) page.dropped = true;
   });
   page.on("response", (r) => {
     if (r.status() >= 400) page.seen.push(`${r.status()} ${r.request().method()} ${r.url()}`);
@@ -53,10 +59,28 @@ async function start() {
   return { browser, page, cdp, authenticatorId };
 }
 
+/** Opens `url` from nothing (a link that differs by its fragment alone would
+ * not load again), once more if the network dropped the page itself. */
+async function open(page, url, attempts = 6) {
+  for (let i = 1; ; i++) {
+    page.dropped = false;
+    try {
+      await page.goto("about:blank");
+      await page.goto(url);
+      return;
+    } catch (e) {
+      if (i === attempts || !DROPPED.test(e.message)) throw e;
+      await page.waitForTimeout(RETRY_MS);
+    }
+  }
+}
+
 // The passkey ceremonies are rate-limited: a press refused for going too
-// fast is pressed again a little later, as a person would.
+// fast is pressed again a little later, as a person would. A page whose
+// scripts the network dropped is opened again first.
 async function pressUntil(page, what, press, check, attempts = 6) {
   const missed = [];
+  const at = page.url();
   for (let i = 0; i < attempts; i++) {
     await press().catch((e) => missed.push(`press ${i + 1}: ${e.message.split("\n")[0]}`));
     try {
@@ -64,6 +88,7 @@ async function pressUntil(page, what, press, check, attempts = 6) {
       return;
     } catch {
       await page.waitForTimeout(RETRY_MS);
+      if (page.dropped && page.url() === at) await open(page, at);
     }
   }
   const text = await page
@@ -115,7 +140,7 @@ async function seen(page) {
 async function create(setupLink, stateFile) {
   const { browser, page, cdp, authenticatorId } = await start();
   try {
-    await page.goto(setupLink);
+    await open(page, setupLink);
     await page.getByRole("heading", { name: "Set up this server" }).waitFor();
     await pressUntil(
       page,
@@ -170,7 +195,7 @@ async function check(stateFile) {
     for (const credential of before.credentials) {
       await cdp.send("WebAuthn.addCredential", { authenticatorId, credential });
     }
-    await page.goto(`${before.origin}/`);
+    await open(page, `${before.origin}/`);
     await pressUntil(
       page,
       "the sign-in with the passkey",
