@@ -102,20 +102,32 @@ async function pressUntil(page, what, press, check, attempts = 6) {
   );
 }
 
-/** `GET path` from the page, with its session: the parsed JSON. */
+/** `GET path` from the page, with its session: the parsed JSON. Asked again
+ * when the network dropped it (a `fetch` says only "Failed to fetch"). */
 async function read(page, path) {
+  let last = "";
   for (let i = 0; i < 6; i++) {
-    const response = await page.evaluate(async (p) => {
-      const r = await fetch(p, { headers: { accept: "application/json" } });
-      return { status: r.status, text: await r.text() };
-    }, path);
+    if (i > 0) await page.waitForTimeout(RETRY_MS);
+    const response = await page
+      .evaluate(async (p) => {
+        const r = await fetch(p, { headers: { accept: "application/json" } });
+        return { status: r.status, text: await r.text() };
+      }, path)
+      .catch((e) => {
+        if (!/Failed to fetch/.test(e.message)) throw e;
+        return null;
+      });
+    if (!response) {
+      last = "the network dropped it";
+      continue;
+    }
     if (response.status === 200) return JSON.parse(response.text);
     if (response.status !== 429) {
       throw new Error(`GET ${path}: ${response.status} ${response.text}`);
     }
-    await page.waitForTimeout(RETRY_MS);
+    last = "refused for going too fast";
   }
-  throw new Error(`GET ${path}: still refused for going too fast`);
+  throw new Error(`GET ${path}: still not answered after 6 attempts (${last})`);
 }
 
 /** What the server shows the signed-in account, without what a sign-in
